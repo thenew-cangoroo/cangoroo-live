@@ -43,13 +43,26 @@ export default async function HomePage() {
     eventId: d.eventId,
   }));
 
+  // app/page.tsx 안에서, <MainBanner ...> 렌더하기 직전에 추가
+  const safeBanners = (banners ?? []).map((b) => ({
+    id: b.id,
+    title: b.title ?? "", // ✅ 여기서 undefined 방지 (타입 에러 해결)
+    subtitle: b.subtitle,
+    dateRange: b.dateRange,
+    venue: b.venue,
+    imageUrl: b.imageUrl,
+    panelTheme: b.panelTheme,
+    ctaText: b.ctaText,
+    ctaHref: b.ctaHref,
+  }));
+
   return (
     <div className="min-h-screen bg-white text-neutral-900">
       <Header />
       <CategoryBar />
 
       <main className="mx-auto max-w-6xl px-4 pb-20">
-        <MainBanner banners={banners} />
+        <MainBanner banners={safeBanners} />
         <StripBanner />
 
         {/* 1) 내한 */}
