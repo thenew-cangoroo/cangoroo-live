@@ -6,8 +6,8 @@ import Footer from "@/components/live/Footer";
 
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { db } from "@/lib/firebaseAdmin";
 import { normalizeStr } from "@/lib/date";
+import { getLiveMagazineDetail } from "@/lib/liveApi";
 
 type PageProps = {
   params: Promise<{ id: string }>;
@@ -54,19 +54,25 @@ function asStringArray(v: unknown): string[] {
 export default async function MagazineDetailPage({ params }: PageProps) {
   const { id } = await params;
 
-  const magRef = db.collection("live_curations").doc(id);
-  const magSnap = await magRef.get();
-  if (!magSnap.exists) return notFound();
+  // ✅ Firestore 직접 접근 X → 백엔드(=Redis 캐시) API 사용
+  const data = await getLiveMagazineDetail(id);
 
-  const mag = magSnap.data() as MagazineBase;
+  // getLiveMagazineDetail이 404면 { found:false } 반환하도록 만들어뒀으니 이걸로 처리
+  if (!data || (data as any).found === false) return notFound();
 
+  // 백엔드 응답 구조:
+  // { ok:true, source, found:true, mag, details, others }
+  const mag = (data as any).mag as MagazineBase | undefined;
+  const details = ((data as any).details ?? {}) as MagazineDetails;
+  const othersRaw = ((data as any).others ?? []) as Array<{
+    id: string;
+    title?: string;
+    description?: string;
+  }>;
+
+  if (!mag) return notFound();
   if (mag?.isActive === false) return notFound();
   if (mag?.type && mag.type !== "magazine") return notFound();
-
-  const detailsSnap = await magRef.collection("details").doc("main").get();
-  const details = (
-    detailsSnap.exists ? (detailsSnap.data() as MagazineDetails) : {}
-  ) as MagazineDetails;
 
   const title = normalizeStr(mag.title) || "(제목 없음)";
   const description = normalizeStr(mag.description);
@@ -92,25 +98,15 @@ export default async function MagazineDetailPage({ params }: PageProps) {
 
   const eventHref = normalizeStr(details.eventHref);
 
-  const otherSnap = await db
-    .collection("live_curations")
-    .where("type", "==", "magazine")
-    .where("isActive", "==", true)
-    .orderBy("order", "asc")
-    .limit(6)
-    .get();
-
-  const others = otherSnap.docs
-    .filter((d) => d.id !== id)
+  // ✅ others도 백엔드에서 받은 값 그대로 사용
+  const others = othersRaw
+    .filter((x) => x?.id && x.id !== id)
     .slice(0, 5)
-    .map((d) => {
-      const x = d.data() as MagazineBase;
-      return {
-        id: d.id,
-        title: normalizeStr(x.title) || "(제목 없음)",
-        description: normalizeStr(x.description),
-      };
-    });
+    .map((x) => ({
+      id: x.id,
+      title: normalizeStr(x.title) || "(제목 없음)",
+      description: normalizeStr(x.description),
+    }));
 
   // ✅ 행간/문단 간격 “완전 통일” 유틸
   const Paragraphs = ({ items }: { items: string[] }) => {

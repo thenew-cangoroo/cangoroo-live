@@ -3,17 +3,16 @@ import Header from "@/components/live/Header";
 import CategoryBar from "@/components/live/CategoryBar";
 import Footer from "@/components/live/Footer";
 
-import { db } from "@/lib/firebaseAdmin";
+import { getLiveMagazineList } from "@/lib/liveApi";
 import { normalizeStr } from "@/lib/date";
 
-type CuratedMagazine = {
-  type?: string; // "magazine"
+type MagazineItem = {
+  id: string;
   title?: string;
   description?: string;
-  href?: string; // "/magazine/magazine_01"
-  isActive?: boolean;
+  href?: string;
   order?: number;
-  thumbs?: { thumbUrl?: string }[];
+  thumbs?: { thumbUrl?: string }[] | any;
 };
 
 function asThumbs(v: unknown): string[] {
@@ -28,26 +27,22 @@ function asThumbs(v: unknown): string[] {
 }
 
 export default async function MagazineLandingPage() {
-  // ✅ live_curations에서 type=magazine + isActive=true만
-  const snap = await db
-    .collection("live_curations")
-    .where("type", "==", "magazine")
-    .where("isActive", "==", true)
-    .get();
+  // ✅ 백엔드(Redis/Firestore)에서 가져오기
+  // 응답 형태: { ok: true, source, items: [...] }
+  const data = (await getLiveMagazineList()) as { items?: MagazineItem[] };
 
-  const items = snap.docs
-    .map((d) => {
-      const data = d.data() as CuratedMagazine;
-      return {
-        id: d.id,
-        title: normalizeStr(data.title) || "(제목 없음)",
-        description: normalizeStr(data.description),
-        href: normalizeStr(data.href) || `/magazine/${d.id}`,
-        order: typeof data.order === "number" ? data.order : 9999,
-        thumbs: asThumbs(data.thumbs),
-      };
-    })
-    .sort((a, b) => a.order - b.order); // order로 정렬
+  const rawItems = Array.isArray(data?.items) ? data.items : [];
+
+  const items = rawItems
+    .map((d) => ({
+      id: d.id,
+      title: normalizeStr(d.title) || "(제목 없음)",
+      description: normalizeStr(d.description),
+      href: normalizeStr(d.href) || `/magazine/${d.id}`,
+      order: typeof d.order === "number" ? d.order : 9999,
+      thumbs: asThumbs(d.thumbs),
+    }))
+    .sort((a, b) => a.order - b.order);
 
   const top5 = items.slice(0, 5);
 

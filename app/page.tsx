@@ -10,39 +10,20 @@ import Footer from "../components/live/Footer";
 import CurationMagazineBanner from "../components/live/CurationMagazineBanner";
 import CurationIndexGrid from "../components/live/CurationIndexGrid";
 
-import { getLiveBanners } from "../lib/liveData";
-import { getFeaturedLiveEventsByCategory } from "../lib/liveEventsData";
-
-// ✅ 새로 만든 lib
-import {
-  getActiveMagazine,
-  getActiveIndexCards,
-  getActiveStrip,
-} from "../lib/liveCurationsData";
+// ✅ Firestore 직접 호출 제거 → 백엔드 API만 사용
+import { getLiveHomePayload } from "../lib/liveHomeApi";
 
 export default async function HomePage() {
-  const banners = await getLiveBanners();
+  const { banners, sections, curations } = await getLiveHomePayload();
 
-  const [
-    inbound,
-    concerts,
-    musicals,
-    etcEvents,
-    inboundMagazine,
-    concertIndexCards,
-    musicalStrip,
-  ] = await Promise.all([
-    // ✅ 메인(Home): isActive + isFeatured + featuredRank 정렬 결과만
-    getFeaturedLiveEventsByCategory("inbound", 8),
-    getFeaturedLiveEventsByCategory("concert", 8),
-    getFeaturedLiveEventsByCategory("musical", 8),
-    getFeaturedLiveEventsByCategory("etc", 8),
+  const inbound = sections.inbound ?? [];
+  const concerts = sections.concerts ?? [];
+  const musicals = sections.musicals ?? [];
+  const etcEvents = sections.etcEvents ?? [];
 
-    // ✅ DB 큐레이션
-    getActiveMagazine("inbound"),
-    getActiveIndexCards("concert", 6),
-    getActiveStrip("musical"),
-  ]);
+  const inboundMagazine = curations.inboundMagazine ?? null;
+  const concertIndexCards = curations.concertIndexCards ?? [];
+  const musicalStrip = curations.musicalStrip ?? null;
 
   // ✅ 매거진 배너 데이터(없으면 null)
   const magazineImages =

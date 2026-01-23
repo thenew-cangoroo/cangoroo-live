@@ -5,9 +5,9 @@ import Footer from "@/components/live/Footer";
 import LoadMoreGridSection from "@/components/live/LoadMoreGridSection";
 
 import {
-  getLiveEventsForLanding,
   sortOngoingByStartDate,
   sortUpcomingByStartDate,
+  type LiveEvent, // ✅ 기존 프론트가 쓰던 LiveEvent 타입(필수 필드 버전)
 } from "@/lib/liveEventsData";
 import { getLiveEventStatus } from "@/lib/date";
 import {
@@ -15,12 +15,30 @@ import {
   isLandingCategoryKey,
 } from "@/lib/liveCategoryConfig";
 
+// ✅ 백엔드 API로 교체
+import { getLiveCategoryEvents } from "@/lib/liveApi";
+
 type PageProps = {
   params: Promise<{ category: string }>;
 };
 
+// ✅ API에서 온 이벤트(필드가 비어있을 수도 있음)를
+// ✅ 기존 프론트 LiveEvent(필수 필드) 형태로 강제 변환
+function normalizeEvent(raw: any, fallbackCategory: string): LiveEvent {
+  return {
+    id: String(raw?.id ?? ""),
+    category: String(raw?.category ?? fallbackCategory ?? ""),
+    title: String(raw?.title ?? ""),
+    location: String(raw?.location ?? ""),
+    startDate: String(raw?.startDate ?? ""), // 없으면 "" 처리
+    endDate: raw?.endDate ? String(raw.endDate) : undefined,
+    thumbUrl: String(raw?.thumbUrl ?? ""),
+    // 나머지 필드들은 기존 타입에 있으면 그대로 추가 가능
+    // (LiveEvent 타입이 index signature 없으면 여기서 안 넣는게 안전)
+  } as LiveEvent;
+}
+
 export default async function LiveCategoryPage({ params }: PageProps) {
-  // ✅ Next 15: params가 Promise로 오는 케이스 대응
   const { category } = await params;
   const key = category;
 
@@ -41,7 +59,15 @@ export default async function LiveCategoryPage({ params }: PageProps) {
   }
 
   const config = LIVE_CATEGORY_CONFIG[key];
-  const events = await getLiveEventsForLanding(config.dbCategory, 200);
+
+  // ✅ 기존: getLiveEventsForLanding(...) (Firestore 직접 접근)
+  // ✅ 변경: 백엔드 API 호출
+  const data = await getLiveCategoryEvents(config.dbCategory, 200);
+
+  // ✅ API 응답 events -> 기존 프론트 LiveEvent 형태로 정규화
+  const events: LiveEvent[] = (data.events ?? []).map((e: any) =>
+    normalizeEvent(e, config.dbCategory)
+  );
 
   // startDate 없는 데이터는 랜딩에서는 제외
   const valid = events.filter((e) => !!e.startDate);

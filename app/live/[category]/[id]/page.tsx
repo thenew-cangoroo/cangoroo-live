@@ -2,11 +2,13 @@ import Header from "@/components/live/Header";
 import CategoryBar from "@/components/live/CategoryBar";
 import Footer from "@/components/live/Footer";
 
-import { db } from "@/lib/firebaseAdmin";
 import { normalizeEndDate, normalizeStr } from "@/lib/date";
 import { notFound } from "next/navigation";
 
 import { TICKET_VENDORS } from "@/lib/ticketVendors";
+
+// ✅ 백엔드 API로 교체
+import { getLiveEventDetail } from "@/lib/liveApi";
 
 type PageProps = {
   // Next 15: params가 Promise로 오는 케이스 대응
@@ -72,7 +74,6 @@ function TicketVendorIconButton({
       title={`${meta.label}에서 예매하기`}
       className="inline-flex h-12 w-12 items-center justify-center overflow-hidden rounded-full border border-neutral-200 bg-white shadow-sm transition hover:shadow-md"
     >
-      {/* 외부 이미지 URL이라 <img>가 가장 간단/안정적 */}
       <img
         src={meta.logoUrl}
         alt={meta.label}
@@ -153,23 +154,20 @@ function parseTicketLinks(
 export default async function LiveEventDetailPage({ params }: PageProps) {
   const { category, id } = await params;
 
-  const eventRef = db.collection("live_events").doc(id);
-  const eventSnap = await eventRef.get();
+  // ✅ Firestore 직접 접근 제거 → 백엔드 API 호출
+  const data = await getLiveEventDetail(id);
 
-  if (!eventSnap.exists) return notFound();
+  // ✅ 백엔드에서 found=false면 404
+  if (!data?.found) return notFound();
 
-  const event = eventSnap.data() as LiveEventBase;
+  const event = (data.event ?? {}) as LiveEventBase;
+  const details = (data.details ?? {}) as LiveEventDetails;
 
   // ✅ 전역 off면 상세도 404 처리
   if (event?.isActive === false) return notFound();
 
   // ✅ URL category와 문서 category가 다르면 404
   if (event?.category && event.category !== category) return notFound();
-
-  const detailsSnap = await eventRef.collection("details").doc("main").get();
-  const details = (
-    detailsSnap.exists ? (detailsSnap.data() as LiveEventDetails) : {}
-  ) as LiveEventDetails;
 
   const title = event.title ?? "(제목 없음)";
   const location = normalizeStr(event.location);
@@ -188,7 +186,6 @@ export default async function LiveEventDetailPage({ params }: PageProps) {
   const runningTime = normalizeStr(details.runningTime);
   const ageLimit = normalizeStr(details.ageLimit);
 
-  // ✅ ticketLinks 파싱
   const ticketLinks = parseTicketLinks(details.ticketLinks);
 
   return (
@@ -197,11 +194,8 @@ export default async function LiveEventDetailPage({ params }: PageProps) {
       <CategoryBar />
 
       <main className="mx-auto max-w-6xl px-4 pb-20 pt-8">
-        {/* ✅ 상단~하단 섹션의 기준 폭 통일 */}
         <div className="max-w-5xl">
-          {/* 상단: 포스터 + 기본 정보 */}
           <section className="grid gap-8 md:grid-cols-[320px_1fr] items-start">
-            {/* 포스터 */}
             <div className="self-start">
               <div className="h-[427px] w-[320px] overflow-hidden rounded-3xl border border-neutral-200/60 bg-neutral-100">
                 {heroImage ? (
@@ -217,10 +211,8 @@ export default async function LiveEventDetailPage({ params }: PageProps) {
               </div>
             </div>
 
-            {/* 우측 정보 패널: 포스터 높이와 동일하게 고정 */}
             <div className="h-[427px] rounded-3xl border border-neutral-200/60 bg-white p-7">
               <div className="flex h-full flex-col">
-                {/* 상단 타이틀 */}
                 <div className="flex items-start justify-between gap-4">
                   <h1 className="text-2xl font-extrabold tracking-tight md:text-3xl">
                     {title}
@@ -229,9 +221,7 @@ export default async function LiveEventDetailPage({ params }: PageProps) {
 
                 <div className="mt-4 h-px w-full bg-neutral-200/70" />
 
-                {/* ✅ 중간 내용 */}
                 <div className="mt-5 flex-1">
-                  {/* 공연정보 2행 2열 */}
                   <div className="grid gap-x-10 gap-y-3 md:grid-cols-2">
                     <MetaRow label="장소" value={location || "-"} />
                     <MetaRow label="관람시간" value={runningTime || "-"} />
@@ -239,10 +229,8 @@ export default async function LiveEventDetailPage({ params }: PageProps) {
                     <MetaRow label="관람등급" value={ageLimit || "-"} />
                   </div>
 
-                  {/* ✅ 구분선 */}
                   <div className="mt-5 h-px w-full bg-neutral-200/70" />
 
-                  {/* 가격/예매 */}
                   <div className="mt-6 grid gap-6 md:grid-cols-2">
                     <div>
                       <div className="text-sm font-bold text-neutral-900">
@@ -277,7 +265,6 @@ export default async function LiveEventDetailPage({ params }: PageProps) {
                         )}
                       </div>
 
-                      {/* ✅ 예매처 아이콘들 */}
                       {ticketLinks.length > 0 ? (
                         <div className="mt-5">
                           <div className="text-sm font-bold text-neutral-900">
@@ -301,7 +288,6 @@ export default async function LiveEventDetailPage({ params }: PageProps) {
             </div>
           </section>
 
-          {/* 하이라이트 이미지 (가로 스크롤) */}
           {highlightImages.length > 0 ? (
             <section className="mt-10">
               <h2 className="text-lg font-bold">하이라이트</h2>
@@ -323,7 +309,6 @@ export default async function LiveEventDetailPage({ params }: PageProps) {
             </section>
           ) : null}
 
-          {/* 상세 이미지 */}
           {detailImages.length > 0 ? (
             <section className="mt-12">
               <h2 className="text-lg font-bold">상세 정보</h2>
@@ -346,13 +331,26 @@ export default async function LiveEventDetailPage({ params }: PageProps) {
             </section>
           ) : null}
 
-          {/* 아무 것도 없을 때 */}
           {!summary &&
           highlightImages.length === 0 &&
           detailImages.length === 0 ? (
             <section className="mt-10 rounded-3xl border border-neutral-200/60 bg-neutral-50 p-6 text-sm text-neutral-600">
               상세 정보(요약/하이라이트/이미지)는 추후 DB에 채워넣으면 여기에
               표시됩니다.
+            </section>
+          ) : null}
+
+          {/* (옵션) officialUrl이 있으면 버튼 하나 달고 싶으면 여기 */}
+          {officialUrl ? (
+            <section className="mt-10">
+              <a
+                href={officialUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center justify-center rounded-2xl border border-neutral-200 bg-white px-4 py-3 text-sm font-semibold shadow-sm transition hover:shadow-md"
+              >
+                공식 페이지 보기
+              </a>
             </section>
           ) : null}
         </div>
